@@ -1,0 +1,3958 @@
+openapi: 3.1.0
+info:
+  title: AgentLogic Key-Authenticated APIs
+  version: 1.0.0
+  description: >-
+    One OpenAPI document for the AgentLogic routes that automation platforms call with an API key: the Chain
+    Data API (28 paid reads) and the Fetch + Extract API (2 paid reads). Authenticate with the X-API-Key
+    header (an Authorization: Bearer al1_... header is also accepted). A valid key admits the call and meters
+    it against the key's monthly quota (UTC calendar month); successful key-authenticated responses carry
+    X-API-Key-Id, X-API-Usage-Period and X-API-Usage-Count headers, plus X-API-Quota and X-API-Quota-Remaining
+    when the key has a finite quota. Prices in each operation are the route's published x402 list price in
+    USD; key-authenticated calls do not settle USDC per call. Requests with no key fall back to the x402
+    payment flow and receive a 402 challenge. Invalid, revoked or expired keys receive 401; over-quota keys
+    receive 429.
+  contact:
+    name: AgentLogic
+servers:
+  - url: https://chain-data-api.agentlogic.workers.dev
+    description: Chain Data API
+  - url: https://fetch-extract-api.agentlogic.workers.dev
+    description: Fetch + Extract API
+tags:
+  - name: Chain Data
+    description: On-chain data reads
+  - name: Fetch + Extract
+    description: Web page fetch and structured extraction
+  - name: System
+    description: Free utility routes
+paths:
+  /balance:
+    get:
+      operationId: nativeBalance
+      summary: Native token balance of an address
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.001'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x0000000000000000000000000000000000000000'
+          description: >-
+            Wallet or contract address, 0x-prefixed, 40 hex characters. /wallet-profile also accepts a Bitcoin
+            address (legacy, P2SH, SegWit or Taproot) or a Solana address and answers that family's profile.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: 'JSON: chain, chainId, address, symbol, balanceWei, balance, durationMs'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  symbol:
+                    type: string
+                  balanceWei:
+                    type: string
+                  balance:
+                    type: string
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.001 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.001 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Native token balance of an address
+      x-agentlogic-price-usd: 0.001
+      x-agentlogic-auth: api-key
+  /token-balance:
+    get:
+      operationId: tokenBalance
+      summary: ERC-20 balance of an address
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x0000000000000000000000000000000000000000'
+          description: >-
+            Wallet or contract address, 0x-prefixed, 40 hex characters. /wallet-profile also accepts a Bitcoin
+            address (legacy, P2SH, SegWit or Taproot) or a Solana address and answers that family's profile.
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
+          description: ERC-20 token contract address, 0x-prefixed, 40 hex characters.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: 'JSON: chain, chainId, address, token, decimals, balanceRaw, balance, durationMs'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  token:
+                    type: string
+                  decimals:
+                    type: integer
+                  balanceRaw:
+                    type: string
+                  balance:
+                    type: string
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. ERC-20 balance of an address
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /token-info:
+    get:
+      operationId: tokenInfo
+      summary: ERC-20 token metadata
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
+          description: ERC-20 token contract address, 0x-prefixed, 40 hex characters.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: 'JSON: chain, chainId, token, name, symbol, decimals, totalSupplyRaw, totalSupply, durationMs'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  token:
+                    type: string
+                  name:
+                    type:
+                      - string
+                      - 'null'
+                  symbol:
+                    type:
+                      - string
+                      - 'null'
+                  decimals:
+                    type: integer
+                  totalSupplyRaw:
+                    type: string
+                  totalSupply:
+                    type: string
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. ERC-20 token metadata
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /block:
+    get:
+      operationId: latestBlock
+      summary: Latest block summary
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.001'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, number, hash, timestamp, timestampIso, transactionCount, baseFeePerGasWei,
+            gasUsed, gasLimit, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  number:
+                    type: integer
+                  hash:
+                    type:
+                      - string
+                      - 'null'
+                  timestamp:
+                    type: integer
+                  timestampIso:
+                    type: string
+                  transactionCount:
+                    type: integer
+                  baseFeePerGasWei:
+                    type:
+                      - string
+                      - 'null'
+                  gasUsed:
+                    type:
+                      - string
+                      - 'null'
+                  gasLimit:
+                    type:
+                      - string
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.001 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.001 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Latest block summary
+      x-agentlogic-price-usd: 0.001
+      x-agentlogic-auth: api-key
+  /tx:
+    get:
+      operationId: transactionLookup
+      summary: Transaction summary with receipt status
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: hash
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x0000000000000000000000000000000000000000000000000000000000000000'
+          description: Transaction hash, 0x-prefixed, 64 hex characters.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, found, hash, from, to, contractAddress, valueWei, value, blockNumber, nonce,
+            status, gasUsed, effectiveGasPriceWei, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  found:
+                    type: boolean
+                  hash:
+                    type: string
+                  from:
+                    type:
+                      - string
+                      - 'null'
+                  to:
+                    type:
+                      - string
+                      - 'null'
+                  contractAddress:
+                    type:
+                      - string
+                      - 'null'
+                  valueWei:
+                    type: string
+                  value:
+                    type: string
+                  valueSymbol:
+                    type: string
+                  blockNumber:
+                    type:
+                      - integer
+                      - 'null'
+                  nonce:
+                    type:
+                      - integer
+                      - 'null'
+                  status:
+                    type: string
+                    enum:
+                      - success
+                      - failed
+                      - pending
+                      - unknown
+                  gasUsed:
+                    type:
+                      - string
+                      - 'null'
+                  effectiveGasPriceWei:
+                    type:
+                      - string
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Transaction summary with receipt status
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /ens:
+    get:
+      operationId: ensResolve
+      summary: ENS forward or reverse resolution (Ethereum)
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.003'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: name
+          in: query
+          required: true
+          schema:
+            type: string
+            example: vitalik.eth
+          description: ENS name to resolve (a bare label gets .eth appended), or an address for the reverse lookup.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: 'JSON: chain, chainId, name or address, resolved, address or name, durationMs'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  name:
+                    type:
+                      - string
+                      - 'null'
+                  address:
+                    type:
+                      - string
+                      - 'null'
+                  resolved:
+                    type: boolean
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.003 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.003 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. ENS forward or reverse resolution (Ethereum)
+      x-agentlogic-price-usd: 0.003
+      x-agentlogic-auth: api-key
+  /gas:
+    get:
+      operationId: gasPrices
+      summary: Current gas price and priority fee suggestion
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.001'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, gasPriceWei, gasPriceGwei, baseFeePerGasWei, priorityFeeWei,
+            priorityFeeGwei, suggestedMaxFeePerGasWei, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  gasPriceWei:
+                    type: string
+                  gasPriceGwei:
+                    type: string
+                  baseFeePerGasWei:
+                    type:
+                      - string
+                      - 'null'
+                  priorityFeeWei:
+                    type:
+                      - string
+                      - 'null'
+                  priorityFeeGwei:
+                    type:
+                      - string
+                      - 'null'
+                  suggestedMaxFeePerGasWei:
+                    type:
+                      - string
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.001 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.001 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Current gas price and priority fee suggestion
+      x-agentlogic-price-usd: 0.001
+      x-agentlogic-auth: api-key
+  /wallet-profile:
+    get:
+      operationId: walletProfile
+      summary: 'Wallet trust profile: balances, transaction count, wallet-age estimate'
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.005'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x0000000000000000000000000000000000000000'
+          description: >-
+            Wallet or contract address, 0x-prefixed, 40 hex characters. /wallet-profile also accepts a Bitcoin
+            address (legacy, P2SH, SegWit or Taproot) or a Solana address and answers that family's profile.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+        - name: tokens
+          in: query
+          required: false
+          schema:
+            type: string
+            example: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
+          description: >-
+            Optional comma-separated ERC-20 token contract addresses to include in the profile's token balance
+            check, in addition to the well-known set.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, address, hasCode, symbol, balanceWei, balance, transactionCount,
+            tokenBalances, knownTokensChecked, activity (outgoingTransactionCount, hasOutgoingActivity,
+            hasBalance, firstOutgoingBlock, firstOutgoingTimestamp, firstOutgoingTimestampIso, walletAgeDays,
+            latestBlockNumber, ageBasis), notes, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  hasCode:
+                    type: boolean
+                  symbol:
+                    type: string
+                  balanceWei:
+                    type: string
+                  balance:
+                    type: string
+                  transactionCount:
+                    type: integer
+                  tokenBalances:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        token:
+                          type: string
+                        symbol:
+                          type:
+                            - string
+                            - 'null'
+                        decimals:
+                          type: integer
+                        balanceRaw:
+                          type: string
+                        balance:
+                          type: string
+                  knownTokensChecked:
+                    type: integer
+                  activity:
+                    type: object
+                    properties:
+                      outgoingTransactionCount:
+                        type: integer
+                      hasOutgoingActivity:
+                        type: boolean
+                      hasBalance:
+                        type: boolean
+                      firstOutgoingBlock:
+                        type:
+                          - integer
+                          - 'null'
+                      firstOutgoingTimestamp:
+                        type:
+                          - integer
+                          - 'null'
+                      firstOutgoingTimestampIso:
+                        type:
+                          - string
+                          - 'null'
+                      walletAgeDays:
+                        type:
+                          - integer
+                          - 'null'
+                      latestBlockNumber:
+                        type:
+                          - integer
+                          - 'null'
+                      ageBasis:
+                        type:
+                          - string
+                          - 'null'
+                  notes:
+                    type: array
+                    items:
+                      type: string
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.005 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.005 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Wallet trust profile: balances, transaction count, wallet-age estimate
+      x-agentlogic-price-usd: 0.005
+      x-agentlogic-auth: api-key
+  /btc-balance:
+    get:
+      operationId: bitcoinBalance
+      summary: Bitcoin address balance (confirmed and unconfirmed)
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa
+          description: >-
+            Bitcoin address: legacy (1...), P2SH (3...), SegWit (bc1q...) or Taproot (bc1p...),
+            checksum-validated.
+      responses:
+        '200':
+          description: >-
+            JSON: network, address, addressType, balanceSats, balance, unconfirmedSats, unconfirmedBalance,
+            fundedSats, spentSats, fundedTxoCount, spentTxoCount, txCount, mempoolTxCount, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - bitcoin
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  addressType:
+                    type: string
+                    enum:
+                      - legacy
+                      - p2sh
+                      - segwit
+                      - taproot
+                  balanceSats:
+                    type: string
+                  balance:
+                    type: string
+                  unconfirmedSats:
+                    type: string
+                  unconfirmedBalance:
+                    type: string
+                  fundedSats:
+                    type: string
+                  spentSats:
+                    type: string
+                  fundedTxoCount:
+                    type: integer
+                  spentTxoCount:
+                    type: integer
+                  txCount:
+                    type: integer
+                  mempoolTxCount:
+                    type: integer
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Bitcoin address balance (confirmed and unconfirmed)
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /btc-tx:
+    get:
+      operationId: bitcoinTransaction
+      summary: Bitcoin transaction summary
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: txid
+          in: query
+          required: true
+          schema:
+            type: string
+            example: 4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b
+          description: Bitcoin transaction id, 64 hex characters.
+      responses:
+        '200':
+          description: >-
+            JSON: network, found, txid, confirmed, blockHeight, blockHash, blockTime, blockTimeIso, feeSats,
+            fee, feeRateSatVb, size, vsize, weight, version, locktime, inputsCount, outputsCount,
+            totalOutputSats, totalOutput, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - bitcoin
+                  durationMs:
+                    type: integer
+                  found:
+                    type: boolean
+                  txid:
+                    type: string
+                  confirmed:
+                    type: boolean
+                  blockHeight:
+                    type:
+                      - integer
+                      - 'null'
+                  blockHash:
+                    type:
+                      - string
+                      - 'null'
+                  blockTime:
+                    type:
+                      - integer
+                      - 'null'
+                  blockTimeIso:
+                    type:
+                      - string
+                      - 'null'
+                  feeSats:
+                    type: string
+                  fee:
+                    type: string
+                  feeRateSatVb:
+                    type:
+                      - number
+                      - 'null'
+                  size:
+                    type:
+                      - integer
+                      - 'null'
+                  vsize:
+                    type:
+                      - integer
+                      - 'null'
+                  weight:
+                    type:
+                      - integer
+                      - 'null'
+                  version:
+                    type:
+                      - integer
+                      - 'null'
+                  locktime:
+                    type:
+                      - integer
+                      - 'null'
+                  inputsCount:
+                    type: integer
+                  outputsCount:
+                    type: integer
+                  totalOutputSats:
+                    type: string
+                  totalOutput:
+                    type: string
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Bitcoin transaction summary
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /btc-block:
+    get:
+      operationId: bitcoinBlock
+      summary: Bitcoin chain tip and latest block summary
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.001'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        '200':
+          description: >-
+            JSON: network, height, hash, timestamp, timestampIso, txCount, size, weight, version, merkleRoot,
+            previousBlockHash, difficulty, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - bitcoin
+                  durationMs:
+                    type: integer
+                  height:
+                    type: integer
+                  hash:
+                    type: string
+                  timestamp:
+                    type:
+                      - integer
+                      - 'null'
+                  timestampIso:
+                    type:
+                      - string
+                      - 'null'
+                  txCount:
+                    type:
+                      - integer
+                      - 'null'
+                  size:
+                    type:
+                      - integer
+                      - 'null'
+                  weight:
+                    type:
+                      - integer
+                      - 'null'
+                  version:
+                    type:
+                      - integer
+                      - 'null'
+                  merkleRoot:
+                    type:
+                      - string
+                      - 'null'
+                  previousBlockHash:
+                    type:
+                      - string
+                      - 'null'
+                  difficulty:
+                    type:
+                      - number
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.001 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.001 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Bitcoin chain tip and latest block summary
+      x-agentlogic-price-usd: 0.001
+      x-agentlogic-auth: api-key
+  /btc-fees:
+    get:
+      operationId: bitcoinFees
+      summary: Recommended Bitcoin fee rates (sat/vB)
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.001'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        '200':
+          description: 'JSON: network, unit, fastestFee, halfHourFee, hourFee, economyFee, minimumFee, durationMs'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - bitcoin
+                  durationMs:
+                    type: integer
+                  unit:
+                    type: string
+                    enum:
+                      - sat/vB
+                  fastestFee:
+                    type:
+                      - number
+                      - 'null'
+                  halfHourFee:
+                    type:
+                      - number
+                      - 'null'
+                  hourFee:
+                    type:
+                      - number
+                      - 'null'
+                  economyFee:
+                    type:
+                      - number
+                      - 'null'
+                  minimumFee:
+                    type:
+                      - number
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.001 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.001 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Recommended Bitcoin fee rates (sat/vB)
+      x-agentlogic-price-usd: 0.001
+      x-agentlogic-auth: api-key
+  /ln-stats:
+    get:
+      operationId: lightningStats
+      summary: Lightning Network totals (channels, nodes, capacity)
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        '200':
+          description: >-
+            JSON: network, channelCount, nodeCount, totalCapacitySats, totalCapacity, avgCapacitySats,
+            medianCapacitySats, torNodes, clearnetNodes, unannouncedNodes, snapshotAdded, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - lightning
+                  durationMs:
+                    type: integer
+                  channelCount:
+                    type:
+                      - integer
+                      - 'null'
+                  nodeCount:
+                    type:
+                      - integer
+                      - 'null'
+                  totalCapacitySats:
+                    type: string
+                  totalCapacity:
+                    type: string
+                  avgCapacitySats:
+                    type:
+                      - string
+                      - 'null'
+                  medianCapacitySats:
+                    type:
+                      - string
+                      - 'null'
+                  torNodes:
+                    type:
+                      - integer
+                      - 'null'
+                  clearnetNodes:
+                    type:
+                      - integer
+                      - 'null'
+                  unannouncedNodes:
+                    type:
+                      - integer
+                      - 'null'
+                  snapshotAdded:
+                    type:
+                      - string
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Lightning Network totals (channels, nodes, capacity)
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /ln-node:
+    get:
+      operationId: lightningNode
+      summary: Lightning node lookup (alias, capacity, channels)
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: pubkey
+          in: query
+          required: true
+          schema:
+            type: string
+            example: 03864ef025fde8fb587d989186ce6a4a186895ee44a926bfc370e2c366597a3f8f
+          description: 'Lightning node public key: a compressed secp256k1 key, 66 hex characters starting 02 or 03.'
+      responses:
+        '200':
+          description: >-
+            JSON: network, found, pubkey, alias, capacitySats, capacity, channelCount, openedChannelCount,
+            closedChannelCount, firstSeen, firstSeenIso, updatedAt, updatedAtIso, city, country, countryCode,
+            durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - lightning
+                  durationMs:
+                    type: integer
+                  found:
+                    type: boolean
+                  pubkey:
+                    type: string
+                  alias:
+                    type:
+                      - string
+                      - 'null'
+                  capacitySats:
+                    type: string
+                  capacity:
+                    type: string
+                  channelCount:
+                    type:
+                      - integer
+                      - 'null'
+                  openedChannelCount:
+                    type:
+                      - integer
+                      - 'null'
+                  closedChannelCount:
+                    type:
+                      - integer
+                      - 'null'
+                  firstSeen:
+                    type:
+                      - integer
+                      - 'null'
+                  firstSeenIso:
+                    type:
+                      - string
+                      - 'null'
+                  updatedAt:
+                    type:
+                      - integer
+                      - 'null'
+                  updatedAtIso:
+                    type:
+                      - string
+                      - 'null'
+                  city:
+                    type:
+                      - string
+                      - 'null'
+                  country:
+                    type:
+                      - string
+                      - 'null'
+                  countryCode:
+                    type:
+                      - string
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Lightning node lookup (alias, capacity, channels)
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /ln-decode:
+    get:
+      operationId: lightningInvoiceDecode
+      summary: Decode a BOLT11 invoice locally
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: invoice
+          in: query
+          required: true
+          schema:
+            type: string
+            example: lnbc2500u1pvjluez...
+          description: >-
+            BOLT11 payment request (lnbc... mainnet or lntb... testnet), bech32 checksum-validated and decoded
+            locally.
+      responses:
+        '200':
+          description: >-
+            JSON: network, currency, amountSats, amountMsat, timestamp, timestampIso, expirySeconds,
+            expiryIsDefault, expiresAt, expiresAtIso, paymentHash, paymentSecretPresent, destinationPubkey,
+            destinationSource, description, descriptionHash, minFinalCltvExpiryDelta, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  durationMs:
+                    type: integer
+                  network:
+                    type: string
+                  currency:
+                    type: string
+                  amountSats:
+                    type:
+                      - string
+                      - 'null'
+                  amountMsat:
+                    type:
+                      - string
+                      - 'null'
+                  timestamp:
+                    type: integer
+                  timestampIso:
+                    type: string
+                  expirySeconds:
+                    type: integer
+                  expiryIsDefault:
+                    type: boolean
+                  expiresAt:
+                    type: integer
+                  expiresAtIso:
+                    type: string
+                  paymentHash:
+                    type: string
+                  paymentSecretPresent:
+                    type: boolean
+                  destinationPubkey:
+                    type:
+                      - string
+                      - 'null'
+                  destinationSource:
+                    type:
+                      - string
+                      - 'null'
+                  description:
+                    type:
+                      - string
+                      - 'null'
+                  descriptionHash:
+                    type:
+                      - string
+                      - 'null'
+                  minFinalCltvExpiryDelta:
+                    type:
+                      - integer
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Decode a BOLT11 invoice locally
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /btc-txs:
+    get:
+      operationId: bitcoinAddressTransactions
+      summary: Recent Bitcoin transactions for an address, with value in and out
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa
+          description: >-
+            Bitcoin address: legacy (1...), P2SH (3...), SegWit (bc1q...) or Taproot (bc1p...),
+            checksum-validated.
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 10
+            maximum: 25
+          description: How many recent transactions to return, newest first. Defaults to 10, capped at 25.
+      responses:
+        '200':
+          description: >-
+            JSON: network, address, addressType, limit, count, transactions (txid, confirmed, blockHeight,
+            blockTime, blockTimeIso, feeSats, fee, valueInSats, valueIn, valueOutSats, valueOut, netSats,
+            net), durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - bitcoin
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  addressType:
+                    type: string
+                    enum:
+                      - legacy
+                      - p2sh
+                      - segwit
+                      - taproot
+                  limit:
+                    type: integer
+                  count:
+                    type: integer
+                  transactions:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        txid:
+                          type: string
+                        confirmed:
+                          type: boolean
+                        blockHeight:
+                          type:
+                            - integer
+                            - 'null'
+                        blockTime:
+                          type:
+                            - integer
+                            - 'null'
+                        blockTimeIso:
+                          type:
+                            - string
+                            - 'null'
+                        feeSats:
+                          type: string
+                        fee:
+                          type: string
+                        valueInSats:
+                          type:
+                            - string
+                            - 'null'
+                        valueIn:
+                          type:
+                            - string
+                            - 'null'
+                        valueOutSats:
+                          type: string
+                        valueOut:
+                          type: string
+                        netSats:
+                          type:
+                            - string
+                            - 'null'
+                        net:
+                          type:
+                            - string
+                            - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Recent Bitcoin transactions for an address, with value in and out
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /btc-mempool:
+    get:
+      operationId: bitcoinMempool
+      summary: Bitcoin mempool summary with a compact fee-rate histogram
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.001'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters: []
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              properties: {}
+              additionalProperties: false
+      responses:
+        '200':
+          description: >-
+            JSON: network, txCount, totalVsize, totalFeesSats, totalFees, feeHistogram (bucketCount,
+            minRateSatVb, maxRateSatVb), durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - bitcoin
+                  durationMs:
+                    type: integer
+                  txCount:
+                    type:
+                      - integer
+                      - 'null'
+                  totalVsize:
+                    type:
+                      - integer
+                      - 'null'
+                  totalFeesSats:
+                    type: string
+                  totalFees:
+                    type: string
+                  feeHistogram:
+                    type: object
+                    properties:
+                      bucketCount:
+                        type: integer
+                      minRateSatVb:
+                        type:
+                          - number
+                          - 'null'
+                      maxRateSatVb:
+                        type:
+                          - number
+                          - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.001 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.001 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Bitcoin mempool summary with a compact fee-rate histogram
+      x-agentlogic-price-usd: 0.001
+      x-agentlogic-auth: api-key
+  /allowance:
+    get:
+      operationId: tokenAllowance
+      summary: ERC-20 allowance with an unlimited-approval flag
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.001'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
+          description: ERC-20 token contract address, 0x-prefixed, 40 hex characters.
+        - name: owner
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x0000000000000000000000000000000000000000'
+          description: The address that granted the allowance, 0x-prefixed, 40 hex characters.
+        - name: spender
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x0000000000000000000000000000000000000000'
+          description: The address the allowance was granted to, 0x-prefixed, 40 hex characters.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, token, owner, spender, decimals, allowanceRaw, allowance, unlimited,
+            durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  token:
+                    type: string
+                  owner:
+                    type: string
+                  spender:
+                    type: string
+                  decimals:
+                    type: integer
+                  allowanceRaw:
+                    type: string
+                  allowance:
+                    type: string
+                  unlimited:
+                    type: boolean
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.001 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.001 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. ERC-20 allowance with an unlimited-approval flag
+      x-agentlogic-price-usd: 0.001
+      x-agentlogic-auth: api-key
+  /token-price:
+    get:
+      operationId: tokenPrice
+      summary: Token spot price in USD from on-chain DEX liquidity
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.003'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: token
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
+          description: ERC-20 token contract address, 0x-prefixed, 40 hex characters.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, token, found, symbol, priceUsd, pool (dex, address, feeTier, quoteToken,
+            quoteSymbol), reserves (tokenReserve, quoteReserve), depthQuoteUsd, source, note, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  token:
+                    type: string
+                  found:
+                    type: boolean
+                  symbol:
+                    type:
+                      - string
+                      - 'null'
+                  priceUsd:
+                    type:
+                      - string
+                      - 'null'
+                  pool:
+                    type: object
+                    properties:
+                      dex:
+                        type: string
+                        enum:
+                          - uniswap-v2
+                          - uniswap-v3
+                      address:
+                        type: string
+                      feeTier:
+                        type:
+                          - integer
+                          - 'null'
+                      quoteToken:
+                        type: string
+                      quoteSymbol:
+                        type:
+                          - string
+                          - 'null'
+                  reserves:
+                    type: object
+                    properties:
+                      tokenReserve:
+                        type: string
+                      quoteReserve:
+                        type: string
+                  depthQuoteUsd:
+                    type: string
+                  source:
+                    type: string
+                  note:
+                    type: string
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.003 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.003 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Token spot price in USD from on-chain DEX liquidity
+      x-agentlogic-price-usd: 0.003
+      x-agentlogic-auth: api-key
+  /sol-balance:
+    get:
+      operationId: solanaBalance
+      summary: Solana address balance (lamports and SOL)
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '11111111111111111111111111111111'
+          description: 'Solana address: base58, 32 to 44 characters, decoding to a 32-byte public key.'
+      responses:
+        '200':
+          description: 'JSON: network, address, lamports, balance, symbol, slot, durationMs'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - solana
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  lamports:
+                    type: string
+                  balance:
+                    type: string
+                  symbol:
+                    type: string
+                  slot:
+                    type:
+                      - integer
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Solana address balance (lamports and SOL)
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /sol-tx:
+    get:
+      operationId: solanaTransaction
+      summary: Solana transaction lookup by signature
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: signature
+          in: query
+          required: true
+          schema:
+            type: string
+            example: 5VERv8NMvzbJMEkV8xnrLkEaWRtSz9CosKDYjCJjBRnbJLgp8uirBgmQpjKhoR4tjF3ZpRzrFmBV6UjKdiURkQU
+          description: 'Solana transaction signature: base58 encoding of 64 bytes.'
+      responses:
+        '200':
+          description: >-
+            JSON: network, found, signature, slot, blockTime, blockTimeIso, feeLamports, fee, status, error,
+            version, instructionCount, signerCount, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - solana
+                  durationMs:
+                    type: integer
+                  found:
+                    type: boolean
+                  signature:
+                    type: string
+                  slot:
+                    type:
+                      - integer
+                      - 'null'
+                  blockTime:
+                    type:
+                      - integer
+                      - 'null'
+                  blockTimeIso:
+                    type:
+                      - string
+                      - 'null'
+                  feeLamports:
+                    type: string
+                  fee:
+                    type: string
+                  status:
+                    type: string
+                    enum:
+                      - success
+                      - failed
+                  error:
+                    type:
+                      - string
+                      - 'null'
+                  version:
+                    type:
+                      - string
+                      - integer
+                  instructionCount:
+                    type:
+                      - integer
+                      - 'null'
+                  signerCount:
+                    type:
+                      - integer
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Solana transaction lookup by signature
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /cost-basis:
+    get:
+      operationId: bitcoinCostBasis
+      summary: UTXO cost basis and unrealized P&L report for a Bitcoin address (premium)
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.10'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa
+          description: >-
+            Bitcoin address: legacy (1...), P2SH (3...), SegWit (bc1q...) or Taproot (bc1p...),
+            checksum-validated.
+      responses:
+        '200':
+          description: >-
+            JSON: network, address, addressType, currency, method, priceSource, currentPriceUsd, utxoCount,
+            utxos (txid, vout, amountSats, amount, confirmed, blockHeight, creationTime, creationTimeIso,
+            basisTimestamp, basisTimestampIso, basisPriceUsd, basisTotalUsd, currentValueUsd,
+            unrealizedPnlUsd, unrealizedPnlPct, ageDays, holdingPeriod, isLongTerm, basisMethod,
+            provenanceBroken, provenanceNote), totals (totalAmountSats, totalAmount, totalBasisUsd,
+            totalCurrentValueUsd, totalUnrealizedPnlUsd, totalUnrealizedPnlPct, utxoCount, pricedUtxoCount,
+            unpricedUtxoCount, provenanceBrokenCount, longTermCount, shortTermCount), notes, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - bitcoin
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  addressType:
+                    type: string
+                    enum:
+                      - legacy
+                      - p2sh
+                      - segwit
+                      - taproot
+                  currency:
+                    type: string
+                    enum:
+                      - USD
+                  method:
+                    type: string
+                  priceSource:
+                    type: string
+                  currentPriceUsd:
+                    type: string
+                  utxoCount:
+                    type: integer
+                  utxos:
+                    type: array
+                    items:
+                      type: object
+                  totals:
+                    type: object
+                  notes:
+                    type: array
+                    items:
+                      type: string
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.10 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.10 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. UTXO cost basis and unrealized P&L report for a Bitcoin address (premium)
+      x-agentlogic-price-usd: 0.1
+      x-agentlogic-auth: api-key
+  /logs:
+    get:
+      operationId: contractLogs
+      summary: Contract event logs over a bounded block window (eth_getLogs)
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x0000000000000000000000000000000000000000'
+          description: >-
+            Wallet or contract address, 0x-prefixed, 40 hex characters. /wallet-profile also accepts a Bitcoin
+            address (legacy, P2SH, SegWit or Taproot) or a Solana address and answers that family's profile.
+        - name: topic0
+          in: query
+          required: false
+          schema:
+            type: string
+            example: '0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef'
+          description: >-
+            Optional event topic filter (topic position 0), 0x-prefixed, 64 hex characters. The example is the
+            ERC-20 Transfer topic.
+        - name: fromBlock
+          in: query
+          required: false
+          schema:
+            type: integer
+            example: 38400000
+          description: >-
+            First block of the window, inclusive. Defaults relative to the chain tip (route-specific window).
+            The window span is capped at 10000 blocks.
+        - name: toBlock
+          in: query
+          required: false
+          schema:
+            type: integer
+            example: 38400100
+          description: Last block of the window, inclusive. Defaults to the chain tip.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, address, topic0, fromBlock, toBlock, count, truncated, logs (address,
+            topics, data, blockNumber, transactionHash, logIndex, removed), durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  topic0:
+                    type:
+                      - string
+                      - 'null'
+                  fromBlock:
+                    type: integer
+                  toBlock:
+                    type: integer
+                  count:
+                    type: integer
+                  truncated:
+                    type: boolean
+                  logs:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        address:
+                          type:
+                            - string
+                            - 'null'
+                        topics:
+                          type: array
+                          items:
+                            type: string
+                        data:
+                          type: string
+                        blockNumber:
+                          type:
+                            - integer
+                            - 'null'
+                        transactionHash:
+                          type:
+                            - string
+                            - 'null'
+                        logIndex:
+                          type:
+                            - integer
+                            - 'null'
+                        removed:
+                          type: boolean
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Contract event logs over a bounded block window (eth_getLogs)
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /contract-read:
+    get:
+      operationId: contractRead
+      summary: Generic contract read (eth_call) with raw and decoded return data
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: to
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
+          description: Contract address to call, 0x-prefixed, 40 hex characters.
+        - name: data
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x70a082310000000000000000000000000000000000000000000000000000000000000000'
+          description: >-
+            ABI-encoded calldata, 0x-prefixed even-length hex, at most 4096 bytes. The example is
+            balanceOf(0x0000000000000000000000000000000000000000).
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, to, data, returnData, decodedUint, decodedAddress, decodedBool,
+            decodedString, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  to:
+                    type: string
+                  data:
+                    type: string
+                  returnData:
+                    type: string
+                  decodedUint:
+                    type:
+                      - string
+                      - 'null'
+                  decodedAddress:
+                    type:
+                      - string
+                      - 'null'
+                  decodedBool:
+                    type:
+                      - boolean
+                      - 'null'
+                  decodedString:
+                    type:
+                      - string
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Generic contract read (eth_call) with raw and decoded return data
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /token-transfers:
+    get:
+      operationId: tokenTransfers
+      summary: ERC-20 Transfer history for an address, sent and received
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x0000000000000000000000000000000000000000'
+          description: >-
+            Wallet or contract address, 0x-prefixed, 40 hex characters. /wallet-profile also accepts a Bitcoin
+            address (legacy, P2SH, SegWit or Taproot) or a Solana address and answers that family's profile.
+        - name: token
+          in: query
+          required: false
+          schema:
+            type: string
+            example: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913'
+          description: >-
+            Optional ERC-20 token contract address to restrict the transfers to, 0x-prefixed, 40 hex
+            characters. When given, transfer values are decimals-applied. When omitted, the chain's well-known
+            token contracts (USDC, USDT, DAI, WETH) are scanned and named in tokensScanned.
+        - name: fromBlock
+          in: query
+          required: false
+          schema:
+            type: integer
+            example: 38400000
+          description: >-
+            First block of the window, inclusive. Defaults relative to the chain tip (route-specific window).
+            The window span is capped at 10000 blocks.
+        - name: toBlock
+          in: query
+          required: false
+          schema:
+            type: integer
+            example: 38400100
+          description: Last block of the window, inclusive. Defaults to the chain tip.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, address, token, tokensScanned, decimals, fromBlock, toBlock, count,
+            truncated, transfers (token, from, to, valueRaw, value, blockNumber, transactionHash, logIndex),
+            durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  token:
+                    type:
+                      - string
+                      - 'null'
+                  tokensScanned:
+                    type: array
+                    items:
+                      type: string
+                  decimals:
+                    type:
+                      - integer
+                      - 'null'
+                  fromBlock:
+                    type: integer
+                  toBlock:
+                    type: integer
+                  count:
+                    type: integer
+                  truncated:
+                    type: boolean
+                  transfers:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        token:
+                          type:
+                            - string
+                            - 'null'
+                        from:
+                          type:
+                            - string
+                            - 'null'
+                        to:
+                          type:
+                            - string
+                            - 'null'
+                        valueRaw:
+                          type: string
+                        value:
+                          type:
+                            - string
+                            - 'null'
+                        blockNumber:
+                          type:
+                            - integer
+                            - 'null'
+                        transactionHash:
+                          type:
+                            - string
+                            - 'null'
+                        logIndex:
+                          type:
+                            - integer
+                            - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. ERC-20 Transfer history for an address, sent and received
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /block-by-number:
+    get:
+      operationId: blockByNumber
+      summary: Block summary by block number
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.001'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: number
+          in: query
+          required: true
+          schema:
+            type: integer
+            example: 38400000
+          description: Block number, a non-negative integer.
+        - name: chain
+          in: query
+          required: false
+          schema:
+            type: string
+            enum:
+              - base
+              - ethereum
+              - polygon
+              - arbitrum
+              - optimism
+            default: base
+          description: >-
+            Chain to read: base, ethereum, polygon, arbitrum or optimism. Defaults to base. ENS is always read
+            on ethereum.
+      responses:
+        '200':
+          description: >-
+            JSON: chain, chainId, found, number, hash, timestamp, timestampIso, transactionCount,
+            baseFeePerGasWei, gasUsed, gasLimit, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  chain:
+                    type: string
+                    enum:
+                      - base
+                      - ethereum
+                      - polygon
+                      - arbitrum
+                      - optimism
+                  chainId:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  found:
+                    type: boolean
+                  number:
+                    type: integer
+                  hash:
+                    type:
+                      - string
+                      - 'null'
+                  timestamp:
+                    type:
+                      - integer
+                      - 'null'
+                  timestampIso:
+                    type:
+                      - string
+                      - 'null'
+                  transactionCount:
+                    type:
+                      - integer
+                      - 'null'
+                  baseFeePerGasWei:
+                    type:
+                      - string
+                      - 'null'
+                  gasUsed:
+                    type:
+                      - string
+                      - 'null'
+                  gasLimit:
+                    type:
+                      - string
+                      - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.001 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.001 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Block summary by block number
+      x-agentlogic-price-usd: 0.001
+      x-agentlogic-auth: api-key
+  /balances:
+    get:
+      operationId: multichainBalances
+      summary: Native balances on all five chains in one call
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.003'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: '0x0000000000000000000000000000000000000000'
+          description: >-
+            Wallet or contract address, 0x-prefixed, 40 hex characters. /wallet-profile also accepts a Bitcoin
+            address (legacy, P2SH, SegWit or Taproot) or a Solana address and answers that family's profile.
+      responses:
+        '200':
+          description: 'JSON: address, balances (chain, chainId, symbol, balanceWei, balance, error), durationMs'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  balances:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        chain:
+                          type: string
+                        chainId:
+                          type: integer
+                        symbol:
+                          type: string
+                        balanceWei:
+                          type:
+                            - string
+                            - 'null'
+                        balance:
+                          type:
+                            - string
+                            - 'null'
+                        error:
+                          type:
+                            - string
+                            - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.003 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.003 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Native balances on all five chains in one call
+      x-agentlogic-price-usd: 0.003
+      x-agentlogic-auth: api-key
+  /btc-utxos:
+    get:
+      operationId: bitcoinUtxos
+      summary: Bitcoin address UTXO set with totals
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.002'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: address
+          in: query
+          required: true
+          schema:
+            type: string
+            example: 1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa
+          description: >-
+            Bitcoin address: legacy (1...), P2SH (3...), SegWit (bc1q...) or Taproot (bc1p...),
+            checksum-validated.
+      responses:
+        '200':
+          description: >-
+            JSON: network, address, addressType, count, truncated, totalUtxos, confirmedCount,
+            unconfirmedCount, totalSats, total, utxos (txid, vout, valueSats, value, confirmed, blockHeight,
+            blockTime, blockTimeIso), durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  network:
+                    type: string
+                    enum:
+                      - bitcoin
+                  durationMs:
+                    type: integer
+                  address:
+                    type: string
+                  addressType:
+                    type: string
+                    enum:
+                      - legacy
+                      - p2sh
+                      - segwit
+                      - taproot
+                  count:
+                    type: integer
+                  truncated:
+                    type: boolean
+                  totalUtxos:
+                    type: integer
+                  confirmedCount:
+                    type: integer
+                  unconfirmedCount:
+                    type: integer
+                  totalSats:
+                    type: string
+                  total:
+                    type: string
+                  utxos:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        txid:
+                          type: string
+                        vout:
+                          type:
+                            - integer
+                            - 'null'
+                        valueSats:
+                          type: string
+                        value:
+                          type: string
+                        confirmed:
+                          type: boolean
+                        blockHeight:
+                          type:
+                            - integer
+                            - 'null'
+                        blockTime:
+                          type:
+                            - integer
+                            - 'null'
+                        blockTimeIso:
+                          type:
+                            - string
+                            - 'null'
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: >-
+            Missing or malformed parameter (address, token, owner, spender, hash, name, chain, txid, pubkey,
+            invoice, limit or signature failed strict validation)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.002 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+        '502':
+          description: The upstream endpoint (chain RPC, public BTC/LN API or Solana RPC) failed after one retry
+      tags:
+        - Chain Data
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.002 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Bitcoin address UTXO set with totals
+      x-agentlogic-price-usd: 0.002
+      x-agentlogic-auth: api-key
+  /health:
+    get:
+      summary: Health check (free)
+      responses:
+        '200':
+          description: OK
+      tags:
+        - System
+      servers:
+        - url: https://chain-data-api.agentlogic.workers.dev
+        - url: https://fetch-extract-api.agentlogic.workers.dev
+      security: []
+      description: >-
+        Free health check, exposed by both AgentLogic API origins listed in servers. Chain Data returns
+        status, service, paymentEnabled and chains; Fetch + Extract returns status, service and
+        paymentEnabled.
+  /extract:
+    get:
+      operationId: extractPage
+      summary: Extract structured JSON from a web page
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.005'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+            example: https://example.com
+          description: Page URL, as a query parameter. http and https only.
+      responses:
+        '200':
+          description: >-
+            Structured extraction: title, description, language, headings, contentText, links, contact,
+            structuredData, wordCount, durationMs
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  url:
+                    type: string
+                  finalUrl:
+                    type:
+                      - string
+                      - 'null'
+                  httpStatus:
+                    type:
+                      - integer
+                      - 'null'
+                  title:
+                    type:
+                      - string
+                      - 'null'
+                  description:
+                    type:
+                      - string
+                      - 'null'
+                  language:
+                    type:
+                      - string
+                      - 'null'
+                  headings:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        level:
+                          type: integer
+                        text:
+                          type: string
+                  contentText:
+                    type:
+                      - string
+                      - 'null'
+                  links:
+                    type: object
+                    properties:
+                      internal:
+                        type: array
+                        items:
+                          type: string
+                      external:
+                        type: array
+                        items:
+                          type: string
+                  contact:
+                    type: object
+                    properties:
+                      emails:
+                        type: array
+                        items:
+                          type: string
+                      forms:
+                        type: array
+                  structuredData:
+                    type: array
+                  wordCount:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  error:
+                    type: string
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: Missing or refused url parameter (SSRF-screened targets are refused before any fetch)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.005 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+      tags:
+        - Fetch + Extract
+      servers:
+        - url: https://fetch-extract-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.005 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Extract structured JSON from a web page
+      x-agentlogic-price-usd: 0.005
+      x-agentlogic-auth: api-key
+  /fetch:
+    get:
+      operationId: fetchPage
+      summary: Fetch a web page cleaned to readable markdown
+      security:
+        - ApiKeyAuth: []
+      x-payment-info:
+        price: '0.005'
+        currency: USDC
+        network: eip155:8453
+        scheme: exact
+        payTo: '0x6c3a7f1B187aB86909685Fa8Ef34c51625CF9A8b'
+      parameters:
+        - name: url
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uri
+            example: https://example.com
+          description: Page URL, as a query parameter. http and https only.
+      responses:
+        '200':
+          description: 'Cleaned page: title, finalUrl, httpStatus, markdown, wordCount, durationMs'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  url:
+                    type: string
+                  finalUrl:
+                    type:
+                      - string
+                      - 'null'
+                  httpStatus:
+                    type:
+                      - integer
+                      - 'null'
+                  title:
+                    type:
+                      - string
+                      - 'null'
+                  markdown:
+                    type:
+                      - string
+                      - 'null'
+                  wordCount:
+                    type: integer
+                  durationMs:
+                    type: integer
+                  error:
+                    type: string
+          headers:
+            ApiKeyId:
+              $ref: '#/components/headers/ApiKeyId'
+            ApiUsagePeriod:
+              $ref: '#/components/headers/ApiUsagePeriod'
+            ApiUsageCount:
+              $ref: '#/components/headers/ApiUsageCount'
+            ApiQuota:
+              $ref: '#/components/headers/ApiQuota'
+            ApiQuotaRemaining:
+              $ref: '#/components/headers/ApiQuotaRemaining'
+        '400':
+          description: Missing or refused url parameter (SSRF-screened targets are refused before any fetch)
+        '401':
+          description: >-
+            API key is invalid, revoked or expired. A request with no key instead receives the 402 x402
+            challenge.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyError'
+        '402':
+          description: x402 payment required ($0.005 USDC on Base)
+        '429':
+          description: API key monthly quota exceeded. Over-quota calls are refused and are not counted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyQuotaError'
+      tags:
+        - Fetch + Extract
+      servers:
+        - url: https://fetch-extract-api.agentlogic.workers.dev
+      description: >-
+        Key-gated price: US$0.005 per call. Calls authenticated with an AgentLogic API key are metered against
+        the key's monthly quota and do not settle USDC per call; the price is the route's published x402 list
+        price. Fetch a web page cleaned to readable markdown
+      x-agentlogic-price-usd: 0.005
+      x-agentlogic-auth: api-key
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: >-
+        AgentLogic API key, format al1_<keyId>_<secret>. Keys are issued per buyer/channel with a monthly
+        quota. An Authorization: Bearer al1_... header carrying the same key is also accepted by the APIs, but
+        X-API-Key is the scheme automation platforms should configure.
+  headers:
+    ApiKeyId:
+      description: Public identifier of the API key used for this call (the 8 hex characters after al1_).
+      schema:
+        type: string
+    ApiUsagePeriod:
+      description: UTC calendar month the usage count applies to, formatted YYYY-MM.
+      schema:
+        type: string
+        example: 2026-12
+    ApiUsageCount:
+      description: Calls admitted for this key in the current UTC month, including this call.
+      schema:
+        type: integer
+        minimum: 1
+    ApiQuota:
+      description: Monthly call quota for this key. Present only when the key has a finite quota.
+      schema:
+        type: integer
+        minimum: 1
+    ApiQuotaRemaining:
+      description: >-
+        Calls remaining in the current UTC month after this call. Present only when the key has a finite
+        quota.
+      schema:
+        type: integer
+        minimum: 0
+  schemas:
+    ApiKeyError:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: false
+        error:
+          type: string
+        auth:
+          type: string
+          example: api-key
+      required:
+        - ok
+        - error
+    ApiKeyQuotaError:
+      type: object
+      properties:
+        ok:
+          type: boolean
+          example: false
+        error:
+          type: string
+          example: API key monthly quota exceeded
+        auth:
+          type: string
+          example: api-key
+        quotaMonthly:
+          type: integer
+        usedThisMonth:
+          type: integer
+        period:
+          type: string
+          example: 2026-12
+      required:
+        - ok
+        - error
+security:
+  - ApiKeyAuth: []
